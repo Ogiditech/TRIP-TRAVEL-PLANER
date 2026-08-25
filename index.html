@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Travel Planner Chatbot</title>
+  <style>
+    :root {
+      --bg: #f3f7fb;
+      --panel: #ffffff;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #dbeafe;
+      --user: #0f766e;
+      --assistant: #eef2ff;
+      --border: #dbe4ee;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --shadow: 0 18px 40px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: linear-gradient(180deg, #edf6ff 0%, var(--bg) 100%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .app {
+      width: min(900px, 100%);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .header {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+      color: white;
+      padding: 22px 24px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: clamp(1.5rem, 2vw, 2rem);
+    }
+
+    .header p {
+      margin: 8px 0 0;
+      opacity: 0.9;
+      font-size: 0.95rem;
+    }
+
+    .chat-box {
+      height: 520px;
+      overflow-y: auto;
+      padding: 24px;
+      background: #f9fbff;
+    }
+
+    .message {
+      display: flex;
+      margin-bottom: 18px;
+    }
+
+    .message.user {
+      justify-content: flex-end;
+    }
+
+    .bubble {
+      max-width: 75%;
+      padding: 14px 16px;
+      border-radius: 18px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .message.user .bubble {
+      background: var(--user);
+      color: white;
+      border-bottom-right-radius: 6px;
+    }
+
+    .message.assistant .bubble {
+      background: var(--assistant);
+      color: var(--text);
+      border-bottom-left-radius: 6px;
+    }
+
+    .composer {
+      border-top: 1px solid var(--border);
+      padding: 16px 18px 18px;
+      background: white;
+    }
+
+    .composer form {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    #messageInput {
+      flex: 1;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 1rem;
+      outline: none;
+    }
+
+    #messageInput:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+    }
+
+    button {
+      border: none;
+      background: var(--primary);
+      color: white;
+      font-weight: 600;
+      padding: 14px 20px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--primary-dark);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .thinking {
+      display: none;
+      margin: 0 0 12px;
+      padding-left: 8px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .thinking.visible {
+      display: block;
+    }
+
+    .disclaimer {
+      margin-top: 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>Trip Planning Expert</h1>
+      <p>Plan smarter flights, stays, and itineraries.</p>
+    </div>
+
+    <div id="chatBox" class="chat-box" aria-live="polite"></div>
+
+    <div class="composer">
+      <div id="thinking" class="thinking">Thinking...</div>
+      <form id="chatForm">
+        <input id="messageInput" type="text" placeholder="Ask about your next trip..." aria-label="Message input" autocomplete="off" />
+        <button id="sendButton" type="submit">Send</button>
+      </form>
+      <div class="disclaimer">Always verify travel details such as costs, schedules, entry rules, and availability before booking.</div>
+    </div>
+  </div>
+
+  <script>
+    const chatBox = document.getElementById('chatBox');
+    const chatForm = document.getElementById('chatForm');
+    const messageInput = document.getElementById('messageInput');
+    const sendButton = document.getElementById('sendButton');
+    const thinking = document.getElementById('thinking');
+
+    const messages = [
+      {
+        role: 'assistant',
+        content: 'Hi! I can help you plan flights, hotels, activities, and a balanced itinerary. Tell me your destination, travel dates, budget, and preferences.'
+      }
+    ];
+
+    function renderMessages() {
+      chatBox.innerHTML = '';
+      messages.forEach((message) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = `message ${message.role}`;
+
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        bubble.textContent = message.content;
+
+        wrapper.appendChild(bubble);
+        chatBox.appendChild(wrapper);
+      });
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function setThinkingState(isThinking) {
+      thinking.classList.toggle('visible', isThinking);
+      sendButton.disabled = isThinking;
+      messageInput.disabled = isThinking;
+      if (!isThinking) {
+        messageInput.focus();
+      }
+    }
+
+    function appendMessage(role, content) {
+      messages.push({ role, content });
+      renderMessages();
+    }
+
+    chatForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const text = messageInput.value.trim();
+      if (!text) return;
+
+      appendMessage('user', text);
+      messageInput.value = '';
+      setThinkingState(true);
+
+      try {
+        const response = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: messages })
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          const detail = errorData.detail || 'Something went wrong.';
+          appendMessage('assistant', `I couldn’t generate a reply right now. ${detail}`);
+          return;
+        }
+
+        const data = await response.json();
+        appendMessage('assistant', data.reply || 'I’m ready to help with your trip planning.');
+      } catch (error) {
+        appendMessage('assistant', 'I couldn’t reach the trip planner service. Please try again in a moment.');
+      } finally {
+        setThinkingState(false);
+      }
+    });
+
+    renderMessages();
+  </script>
+</body>
+</html>
